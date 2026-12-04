@@ -155,3 +155,9 @@ textarea { width: 100%; margin: 8px 0 0; background: var(--card2); color: var(--
 .rn { display: flex; align-items: center; gap: 6px; }
 .rn input { flex: 1; min-width: 0; background: var(--card2); color: var(--tx); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; font-size: 16px; }
 .rn input.sig { flex: 0 0 64px; text-transform: uppercase; text-align: center; }
+
+.z-up .pos { border-left-color: #22c55e !important; color: #22c55e; font-weight: 800; }
+.lg.z-up { background: #22c55e; }
+.match.sb { cursor: default; }
+.match.sb:active { border-color: transparent; }
+.seg-b { padding: 7px 6px; }

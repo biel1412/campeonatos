@@ -23,6 +23,7 @@ const COMP = {
   BR:  { name: 'Brasileirão',    short: 'BR',  color: '#22c55e' },
   LIB: { name: 'Libertadores',   short: 'LIB', color: '#eab308' },
   CDB: { name: 'Copa do Brasil', short: 'CDB', color: '#3b82f6' },
+  SB:  { name: 'Série B',        short: 'B',   color: '#94a3b8' },
 };
 const STAGE = { R: 'Rodada', G: 'Fase de grupos', QF: 'Quartas de final', SF: 'Semifinal', F: 'Final' };
 const STAGE_ORDER = { R: 0, G: 0, QF: 0, SF: 1, F: 2 };
@@ -160,8 +161,41 @@ function newSeason(year, serieA, ranking) {
   const ct = shuffle(s.cdb.teams.slice());
   s.cdb.qf = [[ct[0], ct[1]], [ct[2], ct[3]], [ct[4], ct[5]], [ct[6], ct[7]]];
   reconcile(s);
+  s.sb = newSerieB(year, S.serieB);
   return s;
 }
+
+/* ---------- Série B (automática) ----------
+   20 times, turno e returno nos mesmos fins de semana do Brasileirão.
+   Os resultados são sorteados sozinhos conforme o calendário avança;
+   os 4 primeiros sobem no fim da temporada. */
+const SB_SLOTS = [[4, '19:00'], [4, '21:30'], [5, '16:00'], [5, '17:00'], [5, '18:30'], [5, '20:30'], [6, '16:00'], [6, '18:00'], [7, '19:00'], [7, '21:30']];
+function newSerieB(year, ids) {
+  const sb = { teams: ids.slice(), matches: [] };
+  const rr = roundRobin(shuffle(ids.slice()));
+  const all = rr.concat(rr.map(r => r.map(([h, a]) => [a, h])));
+  const weeks = leagueWeeks();
+  all.forEach((pairs, i) => {
+    const sl = shuffle(SB_SLOTS.slice());
+    pairs.forEach(([h, a], j) => sb.matches.push({ id: `${year}-SB-${i + 1}-${h}-${a}`, c: 'SB', st: 'R', r: i + 1, leg: 0, h, a, d: dateAt(year, weeks[i], sl[j][0]), t: sl[j][1], hg: null, ag: null }));
+  });
+  return sb;
+}
+// Joga sozinho todos os jogos da Série B até a data atual do calendário
+// (a data do próximo jogo seu ainda pendente). Quando o Brasileirão acaba, a Série B termina junto.
+function syncSerieB(s) {
+  if (!s || s.closed) return false;
+  if (!s.sb) s.sb = newSerieB(s.year, S.serieB);
+  const nextUser = s.matches.filter(m => m.c === 'BR' && !played(m)).sort(byDate)[0];
+  const cutoff = nextUser ? nextUser.d : '9999-12-31';
+  let changed = false;
+  for (const m of s.sb.matches) {
+    if (!played(m) && (m.d < cutoff || !nextUser)) { [m.hg, m.ag] = simScore(m.h, m.a); changed = true; }
+  }
+  return changed;
+}
+const sbTable = s => s.sb ? standings(s.sb.teams, s.sb.matches) : [];
+const sbDone = s => !!s.sb && s.sb.matches.every(played);
 
 /* ---------- mata-mata ---------- */
 function tieMatches(s, c, st, r) { return s.matches.filter(m => m.c === c && m.st === st && m.r === r).sort((x, y) => x.leg - y.leg); }
@@ -350,6 +384,7 @@ function renderHome() {
     <div class="bar"><i style="width:${(brPlayed / br.length * 100).toFixed(1)}%"></i></div>
     <div class="st-row"><span class="tag" style="--c:${COMP.LIB.color}">LIB</span><span>Libertadores</span><b>${phaseText(s, 'LIB')}</b></div>
     <div class="st-row"><span class="tag" style="--c:${COMP.CDB.color}">CDB</span><span>Copa do Brasil</span><b>${phaseText(s, 'CDB')}</b></div>
+    ${s.sb ? `<div class="st-row"><span class="tag" style="--c:${COMP.SB.color}">B</span><span>Série B <small class="muted">(automática)</small></span><b>${sbDone(s) ? `🏆 ${tname(sbTable(s)[0].id)}` : `líder: ${tname(sbTable(s)[0].id)}`}</b></div>` : ''}
   </section>`;
   if (leagueDone(s)) h += renderEndSeason(s);
   else {
@@ -362,18 +397,16 @@ function renderHome() {
 
 function renderEndSeason(s) {
   const rows = brTable(s), order = rows.map(r => r.id), ny = s.year + 1;
-  const cupsOk = cupsDone(s), promoOk = s.promoted.length === 4;
+  const cupsOk = cupsDone(s), up = sbTable(s).slice(0, 4).map(r => r.id);
   const list = ids => `<div class="chips">${ids.map(id => `<span class="chip">${badge(id)}${tname(id)}</span>`).join('')}</div>`;
   return `<section class="card end"><div class="card-h"><span>🏁 Fim do Brasileirão ${s.year}</span></div>
     <div class="champ">${badge(order[0], true)}<div><div class="muted small">Campeão brasileiro</div><div class="cname">${tname(order[0])}</div></div></div>
     <h4>Libertadores ${ny} <small>(1º ao 5º)</small></h4>${list(order.slice(0, 5))}
     <h4>Copa do Brasil ${ny} <small>(1º ao 8º)</small></h4>${list(order.slice(0, 8))}
     <h4>Rebaixados para a Série B</h4>${list(order.slice(16))}
-    <h4>Acesso da Série B <small>(escolha 4 — ${s.promoted.length}/4)</small></h4>
-    <div class="chips pick">${S.serieB.map(id => `<button class="chip${s.promoted.includes(id) ? ' sel' : ''}" data-act="promo" data-id="${id}">${badge(id)}${tname(id)}</button>`).join('')}</div>
-    <button class="btn" data-act="promodraw">🎲 Sortear os 4 que sobem</button>
+    <h4>Sobem da Série B <small>(1º ao 4º da Série B)</small></h4>${list(up)}
     ${cupsOk ? '' : '<p class="warn">Termine a Libertadores e a Copa do Brasil desta temporada para virar o ano.</p>'}
-    <button class="btn primary full" data-act="nextseason" ${cupsOk && promoOk ? '' : 'disabled'}>Iniciar temporada ${ny} ▶</button>
+    <button class="btn primary full" data-act="nextseason" ${cupsOk ? '' : 'disabled'}>Iniciar temporada ${ny} ▶</button>
   </section>`;
 }
 
@@ -400,7 +433,8 @@ function renderJogos() {
 
 function renderBR() {
   const s = cur();
-  const seg = `<div class="seg"><button class="seg-b${ui.brView === 'tabela' ? ' on' : ''}" data-act="brview" data-v="tabela">Tabela</button><button class="seg-b${ui.brView === 'rodadas' ? ' on' : ''}" data-act="brview" data-v="rodadas">Rodadas</button></div>`;
+  const seg = `<div class="seg"><button class="seg-b${ui.brView === 'tabela' ? ' on' : ''}" data-act="brview" data-v="tabela">Tabela</button><button class="seg-b${ui.brView === 'rodadas' ? ' on' : ''}" data-act="brview" data-v="rodadas">Rodadas</button><button class="seg-b${ui.brView === 'serieb' ? ' on' : ''}" data-act="brview" data-v="serieb">Série B</button></div>`;
+  if (ui.brView === 'serieb') return seg + renderSerieB(s);
   if (ui.brView === 'tabela') return seg + `<section class="card flush">${tableHTML(brTable(s), brZone)}</section>${legend}
     <p class="muted small pad">Desempate: pontos, vitórias, saldo de gols, gols pró.</p>`;
   const br = brMatches(s);
@@ -412,6 +446,26 @@ function renderBR() {
     <button class="btn" data-act="round" data-d="1" ${r >= 38 ? 'disabled' : ''}>›</button></div>
     ${rm.map(m => matchRow(m, { noTag: true })).join('')}
     ${anyPend ? '<button class="btn ghost full" data-act="simround">🎲 Sortear placares que faltam nesta rodada</button>' : ''}`;
+}
+
+function sbRow(m) {
+  const p = played(m);
+  return `<div class="match sb${p ? ' done' : ''}"><div class="mmeta"><span>${m.r}ª rodada</span><span class="dot">·</span><span>${fmtShort(m.d)} ${m.t}</span></div>
+    <div class="mline"><span class="tm home"><span class="nm">${tname(m.h)}</span>${badge(m.h)}</span>
+    <span class="score${p ? '' : ' empty'}">${p ? `${m.hg}<i>×</i>${m.ag}` : '<i>×</i>'}</span>
+    <span class="tm away">${badge(m.a)}<span class="nm">${tname(m.a)}</span></span></div></div>`;
+}
+function renderSerieB(s) {
+  if (!s.sb) return '<p class="empty-msg">Série B indisponível.</p>';
+  const ms = s.sb.matches;
+  const last = ms.filter(played).sort(byDate).pop();
+  const nxt = ms.filter(m => !played(m)).sort(byDate)[0];
+  let h = `<p class="muted small pad">A Série B joga sozinha: os resultados aparecem conforme o calendário avança. Os 4 primeiros sobem.</p>
+    <section class="card flush">${tableHTML(sbTable(s), i => i < 4 ? 'z-up' : '')}</section>
+    <div class="legend"><span><i class="lg z-up"></i>Acesso à Série A (1º–4º)</span></div>`;
+  if (last) h += `<h3 class="sec">Última rodada · ${last.r}ª</h3>` + ms.filter(m => m.r === last.r).sort(byDate).map(sbRow).join('');
+  if (nxt && (!last || nxt.r !== last.r)) h += `<h3 class="sec">Próxima rodada · ${nxt.r}ª</h3>` + ms.filter(m => m.r === nxt.r).sort(byDate).map(sbRow).join('');
+  return h;
 }
 
 function renderCopas() {
@@ -439,7 +493,7 @@ function renderCopas() {
 
 function seasonSummary(s) {
   const done = leagueDone(s), tbl = done ? brTable(s) : null;
-  return { year: s.year, done, br: tbl && tbl[0].id, vice: tbl && tbl[1].id, lib: champ(s, 'LIB'), cdb: champ(s, 'CDB'), rel: tbl ? tbl.slice(16).map(r => r.id) : [], promo: s.closed ? s.promoted : [] };
+  return { year: s.year, done, br: tbl && tbl[0].id, vice: tbl && tbl[1].id, lib: champ(s, 'LIB'), cdb: champ(s, 'CDB'), rel: tbl ? tbl.slice(16).map(r => r.id) : [], promo: s.closed ? s.promoted : [], sb: sbDone(s) ? sbTable(s)[0].id : null, hasSB: !!s.sb };
 }
 function renderHist() {
   const sums = S.seasons.map(seasonSummary);
@@ -457,7 +511,7 @@ function renderHist() {
     const line = (lbl, color, id, extra) => `<div class="hl"><span class="tag" style="--c:${color}">${lbl}</span>${id ? `${badge(id)}<b>${tname(id)}</b>${extra || ''}` : '<span class="muted">em andamento</span>'}</div>`;
     h += `<section class="card"><div class="card-h"><span>Temporada ${x.year}</span>${x.done ? `<button class="link" data-act="season" data-year="${x.year}">tabela final</button>` : ''}</div>
       ${line('BR', COMP.BR.color, x.br, x.vice ? `<span class="muted small">vice: ${tname(x.vice)}</span>` : '')}
-      ${line('LIB', COMP.LIB.color, x.lib)}${line('CDB', COMP.CDB.color, x.cdb)}
+      ${line('LIB', COMP.LIB.color, x.lib)}${line('CDB', COMP.CDB.color, x.cdb)}${x.hasSB ? line('B', COMP.SB.color, x.sb) : ''}
       ${x.rel.length ? `<div class="muted small mt">⬇ Rebaixados: ${x.rel.map(tname).join(', ')}</div>` : ''}
       ${x.promo.length ? `<div class="muted small">⬆ Subiram: ${x.promo.map(tname).join(', ')}</div>` : ''}</section>`;
   }
@@ -517,8 +571,9 @@ function modalSettings() {
 
 /* ---------- render ---------- */
 function render() {
-  renderTop();
   const s = cur();
+  if (syncSerieB(s)) save();
+  renderTop();
   let h;
   if (!s) h = renderSetup();
   else if (ui.tab === 'home') h = renderHome();
@@ -581,12 +636,14 @@ function startCareer() {
 }
 function nextSeason() {
   const s = cur();
-  if (!leagueDone(s) || !cupsDone(s) || s.promoted.length !== 4) return;
+  syncSerieB(s);
+  if (!leagueDone(s) || !cupsDone(s) || !sbDone(s)) return;
   const order = brTable(s).map(r => r.id);
+  s.promoted = sbTable(s).slice(0, 4).map(r => r.id);
   const releg = order.slice(16);
   order.forEach((id, i) => { const t = S.teams[id]; t.rating = Math.round(t.rating * 0.7 + (86 - i * 0.9) * 0.3); });
   releg.forEach(id => S.teams[id].rating -= 2);
-  S.serieB = S.serieB.filter(x => !s.promoted.includes(x)).concat(releg);
+  S.serieB = s.sb.teams.filter(x => !s.promoted.includes(x)).concat(releg);
   s.closed = true;
   const serieA = order.slice(0, 16).concat(s.promoted);
   S.seasons.push(newSeason(s.year + 1, serieA, order));
@@ -619,8 +676,6 @@ document.addEventListener('click', e => {
     case 'round': ui.brRound = Math.max(1, Math.min(38, ui.brRound + +el.dataset.d)); render(); break;
     case 'simround': brMatches(s).filter(m => m.r === ui.brRound && !played(m)).forEach(simFill); save(); render(); break;
     case 'cupview': ui.cupView = el.dataset.v; render(); break;
-    case 'promo': { const id = el.dataset.id, p = s.promoted; if (p.includes(id)) p.splice(p.indexOf(id), 1); else if (p.length < 4) p.push(id); else { alert('Já tem 4 escolhidos. Toque em um para tirar.'); return; } save(); render(); break; }
-    case 'promodraw': s.promoted = shuffle(S.serieB.slice()).slice(0, 4); save(); render(); break;
     case 'nextseason': if (confirm(`Encerrar ${s.year} e começar ${s.year + 1}?`)) nextSeason(); break;
     case 'settings': ui.modal = { type: 'settings' }; renderModal(); break;
     case 'season': ui.modal = { type: 'season', year: +el.dataset.year }; renderModal(); break;
