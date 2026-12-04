@@ -15,6 +15,13 @@ Simulador de **Brasileirão**, **Libertadores** e **Copa do Brasil** para iPhone
 - As copas de um ano usam os classificados do Brasileirão do **ano anterior**, como no calendário real. Na 1ª temporada, quem joga as copas é definido pela ordem inicial que você monta.
 - **Série B** (20 times, automática): joga sozinha, com resultados sorteados conforme o calendário avança. Você não precisa lançar nada. Os 4 primeiros sobem e os 4 rebaixados da Série A entram no lugar deles.
 
+## Copa do Mundo 🌍
+- Aba **Mundial**: crie uma Copa quando quiser. Ela já vem com as 48 seleções de 2026, e você pode trocar seleções.
+- Formato de 2026: 12 grupos de 4, com sorteio por potes de força. Passam os 2 primeiros de cada grupo e os 8 melhores 3º. Depois vêm 16 avos, oitavas, quartas, semi, disputa de 3º e final.
+- O chaveamento dos 16 avos é simplificado: os melhores classificados enfrentam os piores, sem repetir confronto do mesmo grupo.
+- Mata-mata em jogo único. Se empatar, coloque o placar após a prorrogação e depois os pênaltis.
+- Calendário de junho a julho. Os campeões, vices e 3º lugares vão para o Histórico.
+
 ## Calendário simulado
 - Começa no fim de janeiro e termina no início de dezembro.
 - Brasileirão nos fins de semana (sábado, domingo e segunda), copas no meio de semana.

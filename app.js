@@ -24,8 +24,9 @@ const COMP = {
   LIB: { name: 'Libertadores',   short: 'LIB', color: '#eab308' },
   CDB: { name: 'Copa do Brasil', short: 'CDB', color: '#3b82f6' },
   SB:  { name: 'Série B',        short: 'B',   color: '#94a3b8' },
+  WC:  { name: 'Copa do Mundo',  short: 'COPA', color: '#a855f7' },
 };
-const STAGE = { R: 'Rodada', G: 'Fase de grupos', QF: 'Quartas de final', SF: 'Semifinal', F: 'Final' };
+const STAGE = { R: 'Rodada', G: 'Fase de grupos', R32: '16 avos de final', R16: 'Oitavas de final', QF: 'Quartas de final', SF: 'Semifinal', '3P': 'Disputa de 3º lugar', F: 'Final' };
 const STAGE_ORDER = { R: 0, G: 0, QF: 0, SF: 1, F: 2 };
 
 /* ---------- times ---------- */
@@ -100,7 +101,7 @@ function leagueWeeks() { const out = []; for (let w = 0; out.length < 38; w++) i
 function freshState() {
   const teams = {};
   [...TEAMS0, ...SERIEB0].forEach(([id, name, short, c1, c2, rating]) => teams[id] = { name, short, c1, c2, rating });
-  return { v: 1, teams, serieB: SERIEB0.map(t => t[0]), seasons: [] };
+  return { v: 1, teams, serieB: SERIEB0.map(t => t[0]), seasons: [], wcs: [] };
 }
 function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) return JSON.parse(raw); } catch (e) { /* ignore */ }
@@ -110,7 +111,7 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e
 
 let S = load();
 const ui = {
-  tab: 'home', brView: 'tabela', brRound: null, cupView: 'LIB', filter: 'pend', modal: null,
+  tab: 'home', wcView: 'grupos', wcNew: false, wcSel: null, wcYear: null, brView: 'tabela', brRound: null, cupView: 'LIB', filter: 'pend', modal: null,
   setupOrder: TEAMS0.map(t => t[0]), setupYear: 2027, scrollJogos: true,
 };
 const cur = () => S.seasons[S.seasons.length - 1];
@@ -197,6 +198,173 @@ function syncSerieB(s) {
 const sbTable = s => s.sb ? standings(s.sb.teams, s.sb.matches) : [];
 const sbDone = s => !!s.sb && s.sb.matches.every(played);
 
+/* ---------- Copa do Mundo ----------
+   Formato de 2026: 48 seleções, 12 grupos de 4 (jogos em campo neutro).
+   Passam os 2 primeiros de cada grupo + os 8 melhores 3º → 16 avos, oitavas, quartas, semi,
+   disputa de 3º e final. No mata-mata, empate após a prorrogação vai para os pênaltis. */
+// id, nome, sigla, bandeira, força, está na Copa 2026
+const NATIONS = [
+  ['n-bra', 'Brasil', 'BRA', '🇧🇷', 88, 1], ['n-arg', 'Argentina', 'ARG', '🇦🇷', 90, 1], ['n-uru', 'Uruguai', 'URU', '🇺🇾', 83, 1],
+  ['n-col', 'Colômbia', 'COL', '🇨🇴', 83, 1], ['n-ecu', 'Equador', 'ECU', '🇪🇨', 80, 1], ['n-par', 'Paraguai', 'PAR', '🇵🇾', 77, 1],
+  ['n-usa', 'Estados Unidos', 'USA', '🇺🇸', 80, 1], ['n-mex', 'México', 'MEX', '🇲🇽', 80, 1], ['n-can', 'Canadá', 'CAN', '🇨🇦', 77, 1],
+  ['n-pan', 'Panamá', 'PAN', '🇵🇦', 72, 1], ['n-hai', 'Haiti', 'HAI', '🇭🇹', 64, 1], ['n-cuw', 'Curaçao', 'CUW', '🇨🇼', 65, 1],
+  ['n-esp', 'Espanha', 'ESP', '🇪🇸', 91, 1], ['n-fra', 'França', 'FRA', '🇫🇷', 90, 1], ['n-eng', 'Inglaterra', 'ENG', '🏴󠁧󠁢󠁥󠁮󠁧󠁿', 89, 1],
+  ['n-por', 'Portugal', 'POR', '🇵🇹', 87, 1], ['n-ger', 'Alemanha', 'GER', '🇩🇪', 86, 1], ['n-ned', 'Holanda', 'NED', '🇳🇱', 85, 1],
+  ['n-bel', 'Bélgica', 'BEL', '🇧🇪', 83, 1], ['n-cro', 'Croácia', 'CRO', '🇭🇷', 82, 1], ['n-nor', 'Noruega', 'NOR', '🇳🇴', 80, 1],
+  ['n-sui', 'Suíça', 'SUI', '🇨🇭', 80, 1], ['n-aut', 'Áustria', 'AUT', '🇦🇹', 79, 1], ['n-tur', 'Turquia', 'TUR', '🇹🇷', 78, 1],
+  ['n-swe', 'Suécia', 'SWE', '🇸🇪', 76, 1], ['n-cze', 'Tchéquia', 'CZE', '🇨🇿', 75, 1], ['n-sco', 'Escócia', 'SCO', '🏴󠁧󠁢󠁳󠁣󠁴󠁿', 74, 1],
+  ['n-bih', 'Bósnia', 'BIH', '🇧🇦', 72, 1], ['n-mar', 'Marrocos', 'MAR', '🇲🇦', 83, 1], ['n-sen', 'Senegal', 'SEN', '🇸🇳', 79, 1],
+  ['n-civ', 'Costa do Marfim', 'CIV', '🇨🇮', 77, 1], ['n-egy', 'Egito', 'EGY', '🇪🇬', 75, 1], ['n-alg', 'Argélia', 'ALG', '🇩🇿', 75, 1],
+  ['n-tun', 'Tunísia', 'TUN', '🇹🇳', 72, 1], ['n-gha', 'Gana', 'GHA', '🇬🇭', 72, 1], ['n-cod', 'RD Congo', 'COD', '🇨🇩', 71, 1],
+  ['n-rsa', 'África do Sul', 'RSA', '🇿🇦', 70, 1], ['n-cpv', 'Cabo Verde', 'CPV', '🇨🇻', 68, 1], ['n-jpn', 'Japão', 'JPN', '🇯🇵', 81, 1],
+  ['n-kor', 'Coreia do Sul', 'KOR', '🇰🇷', 78, 1], ['n-irn', 'Irã', 'IRN', '🇮🇷', 75, 1], ['n-aus', 'Austrália', 'AUS', '🇦🇺', 75, 1],
+  ['n-uzb', 'Uzbequistão', 'UZB', '🇺🇿', 70, 1], ['n-ksa', 'Arábia Saudita', 'KSA', '🇸🇦', 70, 1], ['n-jor', 'Jordânia', 'JOR', '🇯🇴', 68, 1],
+  ['n-qat', 'Catar', 'QAT', '🇶🇦', 68, 1], ['n-irq', 'Iraque', 'IRQ', '🇮🇶', 68, 1], ['n-nzl', 'Nova Zelândia', 'NZL', '🇳🇿', 65, 1],
+  ['n-ita', 'Itália', 'ITA', '🇮🇹', 84, 0], ['n-den', 'Dinamarca', 'DEN', '🇩🇰', 80, 0], ['n-pol', 'Polônia', 'POL', '🇵🇱', 76, 0],
+  ['n-srb', 'Sérvia', 'SRB', '🇷🇸', 76, 0], ['n-ukr', 'Ucrânia', 'UKR', '🇺🇦', 76, 0], ['n-nga', 'Nigéria', 'NGA', '🇳🇬', 76, 0],
+  ['n-cmr', 'Camarões', 'CMR', '🇨🇲', 74, 0], ['n-chi', 'Chile', 'CHI', '🇨🇱', 74, 0], ['n-gre', 'Grécia', 'GRC', '🇬🇷', 73, 0],
+  ['n-per', 'Peru', 'PER', '🇵🇪', 72, 0], ['n-ven', 'Venezuela', 'VEN', '🇻🇪', 72, 0], ['n-wal', 'País de Gales', 'WAL', '🏴󠁧󠁢󠁷󠁬󠁳󠁿', 72, 0],
+  ['n-irl', 'Irlanda', 'IRL', '🇮🇪', 71, 0], ['n-crc', 'Costa Rica', 'CRC', '🇨🇷', 70, 0], ['n-jam', 'Jamaica', 'JAM', '🇯🇲', 67, 0],
+  ['n-bol', 'Bolívia', 'BOL', '🇧🇴', 66, 0],
+];
+const WC2026 = NATIONS.filter(n => n[5]).map(n => n[0]);
+const GROUPS = 'ABCDEFGHIJKL';
+const WC_ORDER = { G: 0, R32: 1, R16: 2, QF: 3, SF: 4, '3P': 5, F: 5 };
+const WC_KO = [['R32', 16, [17, 18, 19, 20, 21, 22]], ['R16', 8, [24, 25, 26, 27]], ['QF', 4, [29, 30]], ['SF', 2, [33, 34]], ['3P', 1, [37]], ['F', 1, [38]]];
+const DAY_TIMES = { 1: ['16:00'], 2: ['16:00', '20:00'], 3: ['13:00', '17:00', '21:00'], 4: ['13:00', '16:00', '19:00', '22:00'], 5: ['12:00', '14:30', '17:00', '19:30', '22:00'], 6: ['11:00', '13:00', '15:00', '17:00', '19:00', '21:00'] };
+
+function addNations(st) { NATIONS.forEach(([id, name, short, flag, rating]) => { if (!st.teams[id]) st.teams[id] = { name, short, flag, rating, c1: '#1e293b', c2: '#334155' }; }); if (!st.wcs) st.wcs = []; }
+function wcStart(y) { const d = new Date(y, 5, 11); while (d.getDay() !== 4) d.setDate(d.getDate() + 1); return d; }
+function wcDay(w, n) { const d = wcStart(w.year); d.setDate(d.getDate() + n); return ymd(d); }
+const curWC = () => (S.wcs && S.wcs.length) ? S.wcs[S.wcs.length - 1] : null;
+const wcGroupMatches = (w, g) => w.matches.filter(m => m.st === 'G' && m.g === g);
+const wcDone = w => !!(w && tieInfo(w, 'WC', 'F', 0)?.winner);
+
+function createWC(year, ids) {
+  const w = { wc: true, year, teams: ids.slice(), groups: [], matches: [] };
+  // potes pela força: o 1º pote tem as 12 mais fortes, e assim por diante
+  const sorted = ids.slice().sort((a, b) => T(b).rating - T(a).rating);
+  for (let g = 0; g < 12; g++) w.groups.push([]);
+  for (let p = 0; p < 4; p++) shuffle(sorted.slice(p * 12, p * 12 + 12)).forEach((id, g) => w.groups[g].push(id));
+  const slots = []; // [dia, matches[], simultâneo]
+  w.groups.forEach((gr, g) => {
+    const [a, b, c, d] = gr;
+    const md = [[[a, b], [c, d]], [[a, c], [d, b]], [[d, a], [b, c]]];
+    const base = [0, 6, 11], span = [6, 5, 6];
+    md.forEach((pairs, k) => {
+      const day = base[k] + Math.floor(g * span[k] / 12);
+      const ms = pairs.map(([h, x], j) => ({ id: `WC${year}-G-${g}-${k}-${j}`, c: 'WC', st: 'G', g, r: k + 1, leg: 0, h, a: x, d: wcDay(w, day), t: '', hg: null, ag: null, ph: null, pa: null }));
+      w.matches.push(...ms);
+      if (k === 2) slots.push([day, ms]); else ms.forEach(m => slots.push([day, [m]]));
+    });
+  });
+  // horários: espalha os jogos de cada dia; na 3ª rodada os dois jogos do grupo são no mesmo horário
+  const byDay = {};
+  slots.forEach(s => (byDay[s[0]] = byDay[s[0]] || []).push(s[1]));
+  Object.values(byDay).forEach(list => { const times = DAY_TIMES[Math.min(list.length, 6)]; list.forEach((ms, i) => ms.forEach(m => m.t = times[i % times.length])); });
+  return w;
+}
+
+function bracketOrder(n) { let o = [1, 2]; while (o.length < n) { const m = o.length * 2 + 1; o = o.flatMap(s => [s, m - s]); } return o; }
+function ensureKO(w, st, r, pair, day, time) {
+  const ex = w.matches.filter(m => m.st === st && m.r === r);
+  const ok = pair[0] && pair[1];
+  if (ok && ex.length && ex[0].h === pair[0] && ex[0].a === pair[1]) return;
+  if (ex.length) w.matches = w.matches.filter(m => !(m.st === st && m.r === r));
+  if (ok) w.matches.push({ id: `WC${w.year}-${st}-${r}-${pair[0]}-${pair[1]}`, c: 'WC', st, r, leg: 0, h: pair[0], a: pair[1], d: wcDay(w, day), t: time, hg: null, ag: null, ph: null, pa: null });
+}
+function wcThirds(w) {
+  return w.groups.map((gr, g) => ({ ...standings(gr, wcGroupMatches(w, g), true)[2], g }))
+    .sort((x, y) => (y.P - x.P) || (y.SG - x.SG) || (y.GP - x.GP) || T(x.id).name.localeCompare(T(y.id).name));
+}
+function reconcileWC(w) {
+  const groupDone = w.matches.filter(m => m.st === 'G').every(played);
+  let r32 = Array(16).fill([null, null]);
+  if (groupDone) {
+    const tab = w.groups.map((gr, g) => standings(gr, wcGroupMatches(w, g), true).map(r => ({ ...r, g })));
+    const rank = arr => arr.sort((x, y) => (y.P - x.P) || (y.SG - x.SG) || (y.GP - x.GP) || T(x.id).name.localeCompare(T(y.id).name));
+    const seeds = [...rank(tab.map(t => t[0])), ...rank(tab.map(t => t[1])), ...rank(tab.map(t => t[2])).slice(0, 8)];
+    const order = bracketOrder(32).map(i => seeds[i - 1]);
+    const pairs = []; for (let i = 0; i < 32; i += 2) pairs.push([order[i], order[i + 1]]);
+    // evita repetir confronto do mesmo grupo logo nos 16 avos
+    for (let i = 0; i < pairs.length; i++) if (pairs[i][0].g === pairs[i][1].g) {
+      for (let j = 0; j < pairs.length; j++) if (j !== i && pairs[j][1].g !== pairs[i][0].g && pairs[i][1].g !== pairs[j][0].g) { [pairs[i][1], pairs[j][1]] = [pairs[j][1], pairs[i][1]]; break; }
+    }
+    r32 = pairs.map(p => [p[0].id, p[1].id]);
+  }
+  let prev = r32;
+  WC_KO.forEach(([st, n, days]) => {
+    const perDay = Math.ceil(n / days.length), times = DAY_TIMES[perDay];
+    let pairs = prev;
+    if (st === '3P') { const sf = [0, 1].map(i => tieInfo(w, 'WC', 'SF', i)); pairs = [sf.map(t => t && t.winner ? (t.winner === t.a ? t.b : t.a) : null)]; }
+    for (let i = 0; i < n; i++) ensureKO(w, st, i, pairs[i] || [null, null], days[Math.floor(i / perDay)], times[i % perDay]);
+    if (st !== '3P' && st !== 'F') { const win = [...Array(n).keys()].map(i => tieInfo(w, 'WC', st, i)?.winner || null); prev = []; for (let i = 0; i < n; i += 2) prev.push([win[i], win[i + 1]]); }
+  });
+}
+function wcPodium(w) {
+  const f = tieInfo(w, 'WC', 'F', 0), t3 = tieInfo(w, 'WC', '3P', 0);
+  return { champ: f?.winner || null, vice: f?.winner ? (f.winner === f.a ? f.b : f.a) : null, third: t3?.winner || null };
+}
+function wcNextYear() { let y = Math.max(cur()?.year || 2027, ...(S.wcs || []).map(w => w.year + 1)); while (y % 4 !== 2) y++; return y; }
+
+function renderWC() {
+  const w = curWC();
+  if (!w || ui.wcNew) return renderWCCreate();
+  const pod = wcPodium(w);
+  const seg = [['grupos', 'Grupos'], ['mata', 'Mata-mata'], ['jogos', 'Jogos']].map(([k, l]) => `<button class="seg-b${ui.wcView === k ? ' on' : ''}" data-act="wcview" data-v="${k}">${l}</button>`).join('');
+  let h = `<section class="card wc-head"><div class="card-h"><span>🌍 Copa do Mundo ${w.year}</span><span>${fmtShort(w.matches.filter(m => m.st === 'G').sort(byDate)[0].d)} – ${fmtShort(wcDay(w, 38))}</span></div>`;
+  if (pod.champ) h += `<div class="champ">${badge(pod.champ, true)}<div><div class="muted small">Campeão do mundo</div><div class="cname">${tname(pod.champ)}</div><div class="muted small">🥈 ${tname(pod.vice)}${pod.third ? ` · 🥉 ${tname(pod.third)}` : ''}</div></div></div>
+    <button class="btn primary full" data-act="wcnew">Criar nova Copa do Mundo</button>`;
+  else { const nx = w.matches.filter(m => !played(m)).sort(byDate)[0]; h += nx ? `<div class="muted small">Próximo: ${STAGE[nx.st]}${nx.st === 'G' ? ' ' + GROUPS[nx.g] : ''} · ${fmtShort(nx.d)} ${nx.t}</div>` : ''; }
+  h += `</section><div class="seg">${seg}</div>`;
+  if (ui.wcView === 'grupos') {
+    const thirds = wcThirds(w).slice(0, 8).map(r => r.id);
+    w.groups.forEach((gr, g) => {
+      const rows = standings(gr, wcGroupMatches(w, g), true);
+      h += `<section class="card flush grp"><div class="card-h pad"><span><b>Grupo ${GROUPS[g]}</b></span></div>${tableHTML(rows, i => i < 2 ? 'z-up' : (i === 2 && rows[2].J > 0 && thirds.includes(rows[2].id)) ? 'z-third' : '', true)}
+        <div class="grp-ms">${wcGroupMatches(w, g).sort(byDate).map(m => matchRow(m, { noTag: true })).join('')}</div></section>`;
+    });
+    h += `<div class="legend"><span><i class="lg z-up"></i>Classificado (1º e 2º)</span><span><i class="lg z-third"></i>Entre os 8 melhores 3º</span></div>`;
+  } else if (ui.wcView === 'mata') {
+    h += `<p class="muted small pad">Jogo único. Se empatar, coloque o placar depois da prorrogação e depois os pênaltis.</p>`;
+    WC_KO.forEach(([st, n]) => {
+      h += `<h3 class="sec">${STAGE[st]}</h3>`;
+      for (let i = 0; i < n; i++) {
+        const m = w.matches.find(x => x.st === st && x.r === i);
+        h += m ? matchRow(m, { noTag: true }) : `<div class="match pending-ko"><div class="mmeta">${STAGE[st]} · jogo ${i + 1}</div><div class="muted small">A definir</div></div>`;
+      }
+    });
+  } else {
+    const ms = w.matches.slice().sort(byDate);
+    let lastD = '';
+    for (const m of ms) { if (m.d !== lastD) { h += `<div class="day">${fmtShort(m.d)}</div>`; lastD = m.d; } h += matchRow(m, { noTag: true }); }
+  }
+  if (!pod.champ) h += `<button class="btn danger full" data-act="wcdel">Apagar esta Copa do Mundo</button>`;
+  return h;
+}
+function renderWCCreate() {
+  if (!ui.wcSel) ui.wcSel = WC2026.slice();
+  if (!ui.wcYear) ui.wcYear = wcNextYear();
+  const n = ui.wcSel.length;
+  return `<section class="card"><h2>🌍 Criar Copa do Mundo</h2>
+    <p class="muted">Formato de 2026: 48 seleções em 12 grupos de 4. Passam os 2 primeiros de cada grupo e os 8 melhores terceiros. Depois vêm 16 avos, oitavas, quartas, semifinal, disputa de 3º e final. Os grupos são sorteados com potes pela força das seleções.</p>
+    <label class="field">Ano <input type="number" id="wcYear" value="${ui.wcYear}" inputmode="numeric"></label>
+    <div class="card-h"><span>Seleções: <b class="${n === 48 ? 'ok' : 'bad'}">${n}/48</b></span><button class="link" data-act="wc2026">usar as 48 de 2026</button></div>
+    <div class="chips pick">${NATIONS.map(([id]) => `<button class="chip${ui.wcSel.includes(id) ? ' sel' : ''}" data-act="wcpick" data-id="${id}">${badge(id)}${tname(id)}</button>`).join('')}</div>
+    <button class="btn primary full" data-act="wccreate" ${n === 48 ? '' : 'disabled'}>Sortear grupos e criar</button>
+    ${ui.wcNew && curWC() ? '<button class="btn ghost full" data-act="wccancel">Cancelar</button>' : ''}</section>`;
+}
+function renderWCHist() {
+  const done = (S.wcs || []).filter(wcDone);
+  if (!done.length) return '';
+  const cnt = {};
+  done.forEach(w => { const c = wcPodium(w).champ; cnt[c] = (cnt[c] || 0) + 1; });
+  let h = `<section class="card"><div class="card-h"><span>🌍 Copa do Mundo</span></div>
+    <div class="chips">${Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([id, c]) => `<span class="chip">${badge(id)}${tname(id)} <b>${'⭐'.repeat(Math.min(c, 6))}${c > 6 ? c : ''}</b></span>`).join('')}</div>`;
+  done.slice().reverse().forEach(w => { const p = wcPodium(w); h += `<div class="hl mt"><span class="tag" style="--c:${COMP.WC.color}">${w.year}</span>${badge(p.champ)}<b>${tname(p.champ)}</b><span class="muted small">vice: ${tname(p.vice)}${p.third ? ` · 3º: ${tname(p.third)}` : ''}</span></div>`; });
+  return h + '</section>';
+}
+
 /* ---------- mata-mata ---------- */
 function tieMatches(s, c, st, r) { return s.matches.filter(m => m.c === c && m.st === st && m.r === r).sort((x, y) => x.leg - y.leg); }
 function tieInfo(s, c, st, r, override) {
@@ -249,7 +417,7 @@ function reconcile(s) {
   }
 }
 const champ = (s, c) => s[c === 'LIB' ? 'lib' : 'cdb'] ? (tieInfo(s, c, 'F', 0)?.winner || null) : null;
-function laterPlayed(s, m) { return m.c !== 'BR' && s.matches.some(x => x.c === m.c && STAGE_ORDER[x.st] > STAGE_ORDER[m.st] && played(x)); }
+function laterPlayed(s, m) { const o = m.c === 'WC' ? WC_ORDER : STAGE_ORDER; return m.c !== 'BR' && s.matches.some(x => x.c === m.c && o[x.st] > o[m.st] && played(x)); }
 function isDecisive(m) { return m.c !== 'BR' && m.st !== 'G' && m.leg !== 1; }
 
 /* ---------- classificação ---------- */
@@ -292,11 +460,13 @@ function txtColor(hex) {
 }
 function badge(id, big) {
   const t = T(id);
+  if (t.flag) return `<span class="badge flag${big ? ' big' : ''}">${t.flag}</span>`;
   return `<span class="badge${big ? ' big' : ''}" style="background:${t.c1};color:${txtColor(t.c1)};border-color:${t.c2}">${esc(t.short)}</span>`;
 }
 const tname = id => id ? esc(T(id).name) : 'A definir';
 function stageLabel(m) {
   if (m.c === 'BR') return `${m.r}ª rodada`;
+  if (m.c === 'WC') return m.st === 'G' ? `Grupo ${GROUPS[m.g]} · ${m.r}ª rodada` : STAGE[m.st];
   if (m.st === 'G') return `Grupo · ${m.r}ª rodada`;
   const leg = m.leg === 0 ? 'jogo único' : m.leg === 1 ? 'ida' : 'volta';
   return `${STAGE[m.st]} · ${leg}`;
@@ -342,7 +512,7 @@ function renderTop() {
   const s = cur();
   $('#top').innerHTML = `<div class="top-in"><div><div class="app-t">Campeonatos</div>${s ? `<div class="app-s">Temporada ${s.year}</div>` : ''}</div>
     ${s ? '<button class="icon-btn" data-act="settings" aria-label="Ajustes">⚙️</button>' : ''}</div>`;
-  $('#nav').innerHTML = s ? [['home', '🏠', 'Início'], ['jogos', '📅', 'Jogos'], ['br', '⚽', 'Brasileirão'], ['copas', '🏆', 'Copas'], ['hist', '📜', 'Histórico']]
+  $('#nav').innerHTML = s ? [['home', '🏠', 'Início'], ['jogos', '📅', 'Jogos'], ['br', '⚽', 'Brasileirão'], ['copas', '🏆', 'Copas'], ['wc', '🌍', 'Mundial'], ['hist', '📜', 'Histórico']]
     .map(([k, i, l]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}"><span>${i}</span>${l}</button>`).join('') : '';
 }
 
@@ -384,6 +554,7 @@ function renderHome() {
     <div class="bar"><i style="width:${(brPlayed / br.length * 100).toFixed(1)}%"></i></div>
     <div class="st-row"><span class="tag" style="--c:${COMP.LIB.color}">LIB</span><span>Libertadores</span><b>${phaseText(s, 'LIB')}</b></div>
     <div class="st-row"><span class="tag" style="--c:${COMP.CDB.color}">CDB</span><span>Copa do Brasil</span><b>${phaseText(s, 'CDB')}</b></div>
+    ${curWC() && !wcDone(curWC()) ? `<div class="st-row"><span class="tag" style="--c:${COMP.WC.color}">COPA</span><span>Copa do Mundo ${curWC().year}</span><b>${(() => { const nx = curWC().matches.filter(m => !played(m)).sort(byDate)[0]; return nx ? STAGE[nx.st] : ''; })()}</b></div>` : ''}
     ${s.sb ? `<div class="st-row"><span class="tag" style="--c:${COMP.SB.color}">B</span><span>Série B <small class="muted">(automática)</small></span><b>${sbDone(s) ? `🏆 ${tname(sbTable(s)[0].id)}` : `líder: ${tname(sbTable(s)[0].id)}`}</b></div>` : ''}
   </section>`;
   if (leagueDone(s)) h += renderEndSeason(s);
@@ -497,6 +668,7 @@ function seasonSummary(s) {
 }
 function renderHist() {
   const sums = S.seasons.map(seasonSummary);
+  const wcH = renderWCHist();
   const count = {};
   const add = (id, k) => { if (!id) return; count[id] = count[id] || { BR: 0, LIB: 0, CDB: 0 }; count[id][k]++; };
   sums.forEach(x => { add(x.br, 'BR'); add(x.lib, 'LIB'); add(x.cdb, 'CDB'); });
@@ -506,7 +678,7 @@ function renderHist() {
   h += rank.length ? `<table class="tbl"><thead><tr><th>#</th><th class="l">Time</th><th>BR</th><th>LIB</th><th>CDB</th><th>Total</th></tr></thead><tbody>
     ${rank.map((r, i) => `<tr><td class="pos">${i + 1}</td><td class="l team">${badge(r.id)}<span class="nm">${tname(r.id)}</span></td><td>${r.BR}</td><td>${r.LIB}</td><td>${r.CDB}</td><td class="pts">${r.tot}</td></tr>`).join('')}
     </tbody></table>` : '<p class="muted pad">Nenhum título decidido ainda.</p>';
-  h += `</section>`;
+  h += `</section>` + wcH;
   for (const x of sums.slice().reverse()) {
     const line = (lbl, color, id, extra) => `<div class="hl"><span class="tag" style="--c:${color}">${lbl}</span>${id ? `${badge(id)}<b>${tname(id)}</b>${extra || ''}` : '<span class="muted">em andamento</span>'}</div>`;
     h += `<section class="card"><div class="card-h"><span>Temporada ${x.year}</span>${x.done ? `<button class="link" data-act="season" data-year="${x.year}">tabela final</button>` : ''}</div>
@@ -536,7 +708,7 @@ function stepper(k, v) {
   return `<div class="stepper"><button data-act="step" data-k="${k}" data-d="-1">−</button><span>${v == null ? '–' : v}</span><button data-act="step" data-k="${k}" data-d="1">+</button></div>`;
 }
 function modalMatch(md) {
-  const s = cur(), m = s.matches.find(x => x.id === md.id);
+  const s = ctxOf(md.id), m = s && s.matches.find(x => x.id === md.id);
   if (!m) return '<p>Jogo não encontrado.</p>';
   const locked = s.closed || laterPlayed(s, m);
   let pensHTML = '';
@@ -544,13 +716,13 @@ function modalMatch(md) {
   if (isDecisive(m) && md.hg != null && md.ag != null) {
     const ti = tieInfo(s, m.c, m.st, m.r, { id: m.id, hg: md.hg, ag: md.ag, ph: md.ph, pa: md.pa });
     if (ti.ms.length > 1) aggTxt = `<div class="agg">Agregado: ${esc(T(ti.a).short)} ${ti.ga} × ${ti.gb} ${esc(T(ti.b).short)}</div>`;
-    if (ti.done && ti.ga === ti.gb) pensHTML = `<div class="pens-box"><div class="muted small">Empate${ti.ms.length > 1 ? ' no agregado' : ''} — disputa de pênaltis</div>
+    if (ti.done && ti.ga === ti.gb) pensHTML = `<div class="pens-box"><div class="muted small">Empate${ti.ms.length > 1 ? ' no agregado' : m.c === 'WC' ? ' após a prorrogação' : ''} — disputa de pênaltis</div>
       <div class="score-edit">${stepper('ph', md.ph)}<span class="x">×</span>${stepper('pa', md.pa)}</div></div>`;
   }
-  return `<div class="sheet-h"><div><span class="tag" style="--c:${COMP[m.c].color}">${COMP[m.c].short}</span> <b>${COMP[m.c].name}</b><div class="muted small">${stageLabel(m)} · ${fmtLong(m.d)} · ${m.t}${m.c === 'LIB' && m.st === 'F' ? ' · campo neutro' : ''}</div></div><button class="icon-btn" data-act="close">✕</button></div>
+  return `<div class="sheet-h"><div><span class="tag" style="--c:${COMP[m.c].color}">${COMP[m.c].short}</span> <b>${COMP[m.c].name}</b><div class="muted small">${stageLabel(m)} · ${fmtLong(m.d)} · ${m.t}${isNeutral(m) ? ' · campo neutro' : ''}</div></div><button class="icon-btn" data-act="close">✕</button></div>
     <div class="teams-edit">
-      <div class="te">${badge(m.h, true)}<div class="nm">${tname(m.h)}</div><div class="muted small">mandante</div></div>
-      <div class="te">${badge(m.a, true)}<div class="nm">${tname(m.a)}</div><div class="muted small">visitante</div></div>
+      <div class="te">${badge(m.h, true)}<div class="nm">${tname(m.h)}</div><div class="muted small">${m.c === 'WC' ? '' : 'mandante'}</div></div>
+      <div class="te">${badge(m.a, true)}<div class="nm">${tname(m.a)}</div><div class="muted small">${m.c === 'WC' ? '' : 'visitante'}</div></div>
     </div>
     ${locked ? `<p class="warn">${s.closed ? 'Temporada encerrada — resultado bloqueado.' : 'Este resultado já definiu a fase seguinte, que tem jogos lançados. Apague os resultados da fase seguinte para poder mudar.'}</p>
       <div class="final-score">${played(m) ? `${m.hg} × ${m.ag}` : '–'}</div>` :
@@ -580,6 +752,7 @@ function render() {
   else if (ui.tab === 'jogos') h = renderJogos();
   else if (ui.tab === 'br') h = renderBR();
   else if (ui.tab === 'copas') h = renderCopas();
+  else if (ui.tab === 'wc') h = renderWC();
   else h = renderHist();
   $('#main').innerHTML = h;
   renderModal();
@@ -591,8 +764,12 @@ function render() {
 }
 
 /* ---------- ações ---------- */
+// um jogo pode ser da temporada atual ou de uma Copa do Mundo
+function ctxOf(id) { const s = cur(); if (s && s.matches.some(m => m.id === id)) return s; return (S.wcs || []).find(w => w.matches.some(m => m.id === id)); }
+const recon = ctx => ctx.wc ? reconcileWC(ctx) : reconcile(ctx);
+const isNeutral = m => m.c === 'WC' || (m.c === 'LIB' && m.st === 'F');
 function saveMatch() {
-  const s = cur(), md = ui.modal, m = s.matches.find(x => x.id === md.id);
+  const md = ui.modal, s = ctxOf(md.id), m = s.matches.find(x => x.id === md.id);
   if (md.hg == null || md.ag == null) { alert('Coloque o placar dos dois times.'); return; }
   let ph = null, pa = null;
   if (isDecisive(m)) {
@@ -613,24 +790,24 @@ function afterResult(s, m) {
     if (ti && ti.done && ti.ga !== ti.gb) { ti.last.ph = null; ti.last.pa = null; }
     if (ti && ti.done && ti.ga === ti.gb && ti.last.ph == null) { /* ficou pendente de pênaltis */ }
   }
-  reconcile(s);
+  recon(s);
 }
 function clearMatch() {
-  const s = cur(), m = s.matches.find(x => x.id === ui.modal.id);
+  const s = ctxOf(ui.modal.id), m = s.matches.find(x => x.id === ui.modal.id);
   Object.assign(m, { hg: null, ag: null, ph: null, pa: null });
   // se a volta de um confronto já tinha pênaltis e a ida foi apagada, mantém; reconcile cuida da fase seguinte
-  reconcile(s); ui.modal = null; save(); render();
+  recon(s); ui.modal = null; save(); render();
 }
 function simFill(m) {
-  const s = cur();
-  const [h, a] = simScore(m.h, m.a, m.c === 'LIB' && m.st === 'F');
+  const s = ctxOf(m.id);
+  const [h, a] = simScore(m.h, m.a, isNeutral(m));
   m.hg = h; m.ag = a; m.ph = m.pa = null;
   if (isDecisive(m)) { const ti = tieInfo(s, m.c, m.st, m.r); if (ti.done && ti.ga === ti.gb) [m.ph, m.pa] = simPens(); }
 }
 function startCareer() {
   const y = parseInt(document.getElementById('setupYear').value, 10) || 2027;
   const order = ui.setupOrder.slice();
-  S = freshState();
+  S = freshState(); addNations(S);
   S.seasons.push(newSeason(y, order, order));
   ui.tab = 'home'; save(); render(); window.scrollTo(0, 0);
 }
@@ -654,7 +831,7 @@ function importData(txt) {
     const d = JSON.parse(txt);
     if (!d || !d.teams || !Array.isArray(d.seasons)) throw new Error('arquivo inválido');
     if (!confirm('Substituir os dados atuais pelo backup?')) return;
-    S = d; save(); ui.modal = null; ui.tab = 'home'; render();
+    S = d; addNations(S); save(); ui.modal = null; ui.tab = 'home'; render();
   } catch (e) { alert('Não foi possível importar: ' + e.message); }
 }
 
@@ -664,9 +841,9 @@ document.addEventListener('click', e => {
   if (act === 'close-ov') { if (e.target === el) { ui.modal = null; render(); } return; }
   switch (act) {
     case 'tab': ui.tab = el.dataset.tab; ui.scrollJogos = true; render(); window.scrollTo(0, 0); break;
-    case 'open': { const m = s.matches.find(x => x.id === el.dataset.id); ui.modal = { type: 'match', id: m.id, hg: m.hg ?? 0, ag: m.ag ?? 0, ph: m.ph, pa: m.pa }; renderModal(); break; }
+    case 'open': { const m = ctxOf(el.dataset.id).matches.find(x => x.id === el.dataset.id); ui.modal = { type: 'match', id: m.id, hg: m.hg ?? 0, ag: m.ag ?? 0, ph: m.ph, pa: m.pa }; renderModal(); break; }
     case 'step': { const k = el.dataset.k, d = +el.dataset.d; ui.modal[k] = Math.max(0, Math.min(30, (ui.modal[k] ?? 0) + d)); if ((k === 'ph' || k === 'pa')) { const o = k === 'ph' ? 'pa' : 'ph'; if (ui.modal[o] == null) ui.modal[o] = 0; } renderModal(); break; }
-    case 'dice': { const m = s.matches.find(x => x.id === ui.modal.id); const [h, a] = simScore(m.h, m.a, m.c === 'LIB' && m.st === 'F'); Object.assign(ui.modal, { hg: h, ag: a, ph: null, pa: null });
+    case 'dice': { const s = ctxOf(ui.modal.id), m = s.matches.find(x => x.id === ui.modal.id); const [h, a] = simScore(m.h, m.a, isNeutral(m)); Object.assign(ui.modal, { hg: h, ag: a, ph: null, pa: null });
       if (isDecisive(m)) { const ti = tieInfo(s, m.c, m.st, m.r, { id: m.id, hg: h, ag: a }); if (ti.done && ti.ga === ti.gb) [ui.modal.ph, ui.modal.pa] = simPens(); } renderModal(); break; }
     case 'save': saveMatch(); break;
     case 'clear': clearMatch(); break;
@@ -682,9 +859,16 @@ document.addEventListener('click', e => {
     case 'export': { const blob = new Blob([JSON.stringify(S)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `campeonatos-backup-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); a.remove(); break; }
     case 'copy': navigator.clipboard?.writeText(JSON.stringify(S)).then(() => alert('Backup copiado! Cole em um lugar seguro (Notas, por exemplo).'), () => alert('Não consegui copiar.')); break;
     case 'importtext': importData(document.getElementById('pasteBackup').value); break;
-    case 'reset': if (confirm('Apagar TODAS as temporadas e o histórico?') && confirm('Tem certeza? Não dá para desfazer.')) { localStorage.removeItem(KEY); S = freshState(); ui.modal = null; ui.setupOrder = TEAMS0.map(t => t[0]); render(); } break;
+    case 'reset': if (confirm('Apagar TODAS as temporadas e o histórico?') && confirm('Tem certeza? Não dá para desfazer.')) { localStorage.removeItem(KEY); S = freshState(); addNations(S); ui.modal = null; ui.setupOrder = TEAMS0.map(t => t[0]); render(); } break;
     case 'up': case 'down': { const i = +el.dataset.i, j = act === 'up' ? i - 1 : i + 1; const o = ui.setupOrder; [o[i], o[j]] = [o[j], o[i]]; const y = document.getElementById('setupYear'); if (y) ui.setupYear = +y.value || ui.setupYear; render(); break; }
     case 'start': startCareer(); break;
+    case 'wcview': ui.wcView = el.dataset.v; render(); break;
+    case 'wcpick': { const id = el.dataset.id, a = ui.wcSel; if (a.includes(id)) a.splice(a.indexOf(id), 1); else if (a.length < 48) a.push(id); else { alert('Já tem 48 seleções. Toque em uma para tirar.'); return; } render(); break; }
+    case 'wc2026': ui.wcSel = WC2026.slice(); render(); break;
+    case 'wccreate': { const y = parseInt(document.getElementById('wcYear').value, 10) || wcNextYear(); const w = createWC(y, ui.wcSel); reconcileWC(w); S.wcs.push(w); ui.wcNew = false; ui.wcYear = null; ui.wcView = 'grupos'; save(); render(); window.scrollTo(0, 0); break; }
+    case 'wcnew': ui.wcNew = true; ui.wcSel = WC2026.slice(); ui.wcYear = null; render(); window.scrollTo(0, 0); break;
+    case 'wccancel': ui.wcNew = false; render(); break;
+    case 'wcdel': if (confirm('Apagar esta Copa do Mundo e todos os resultados dela?')) { S.wcs.pop(); save(); render(); } break;
   }
 });
 document.addEventListener('change', e => {
@@ -695,4 +879,5 @@ document.addEventListener('change', e => {
 
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+addNations(S);
 render();

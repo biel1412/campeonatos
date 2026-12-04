@@ -161,3 +161,14 @@ textarea { width: 100%; margin: 8px 0 0; background: var(--card2); color: var(--
 .match.sb { cursor: default; }
 .match.sb:active { border-color: transparent; }
 .seg-b { padding: 7px 6px; }
+
+.badge.flag { border: 0; background: none; font-size: 20px; min-width: 30px; padding: 0; }
+.badge.flag.big { font-size: 44px; width: 56px; height: 56px; }
+.z-third .pos { border-left-color: var(--gold) !important; color: var(--gold); }
+.lg.z-third { background: var(--gold); }
+.grp-ms { padding: 6px 8px 2px; }
+.grp-ms .match { margin-bottom: 4px; }
+.wc-head { background: linear-gradient(135deg, #2a1640, var(--card)); border-color: #4c2a70; }
+.pending-ko { opacity: .55; cursor: default; }
+b.ok { color: var(--acc); } b.bad { color: var(--red); }
+#nav button { font-size: 10px; }
