@@ -25,6 +25,7 @@ const COMP = {
   CDB: { name: 'Copa do Brasil', short: 'CDB', color: '#3b82f6' },
   SB:  { name: 'Série B',        short: 'B',   color: '#94a3b8' },
   WC:  { name: 'Copa do Mundo',  short: 'COPA', color: '#a855f7' },
+  LL:  { name: 'La Liga',        short: 'ESP', color: '#f97316' },
 };
 const STAGE = { R: 'Rodada', G: 'Fase de grupos', R32: '16 avos de final', R16: 'Oitavas de final', QF: 'Quartas de final', SF: 'Semifinal', '3P': 'Disputa de 3º lugar', F: 'Final' };
 const STAGE_ORDER = { R: 0, G: 0, QF: 0, SF: 1, F: 2 };
@@ -111,7 +112,7 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e
 
 let S = load();
 const ui = {
-  tab: 'home', wcView: 'grupos', wcNew: false, wcSel: null, wcYear: null, brView: 'tabela', brRound: null, cupView: 'LIB', filter: 'pend', modal: null,
+  tab: 'home', llView: 'tabela', llRound: null, wcView: 'grupos', wcNew: false, wcSel: null, wcYear: null, brView: 'tabela', brRound: null, cupView: 'LIB', filter: 'pend', modal: null,
   setupOrder: TEAMS0.map(t => t[0]), setupYear: 2027, scrollJogos: true,
 };
 const cur = () => S.seasons[S.seasons.length - 1];
@@ -365,6 +366,149 @@ function renderWCHist() {
   return h + '</section>';
 }
 
+/* ---------- La Liga ----------
+   20 times, turno e returno (38 rodadas), de agosto a maio. Você lança os resultados.
+   1º campeão · 1º–4º Champions · 5º–6º Europa League · 7º Conference · 18º–20º caem.
+   A Segunda División (20 times) joga sozinha; os 3 primeiros sobem.
+   Horários no fuso de Brasília. */
+const LL0 = [
+  ['es-bar', 'Barcelona', 'BAR', '#a50044', '#004d98', 90], ['es-rma', 'Real Madrid', 'RMA', '#ffffff', '#febe10', 90],
+  ['es-vil', 'Villarreal', 'VIL', '#ffe667', '#005187', 82], ['es-atm', 'Atlético de Madrid', 'ATM', '#cb3524', '#272e61', 85],
+  ['es-bet', 'Real Betis', 'BET', '#00954c', '#ffffff', 79], ['es-cel', 'Celta de Vigo', 'CEL', '#8ac3ee', '#e5254e', 76],
+  ['es-ath', 'Athletic Club', 'ATH', '#ee2523', '#ffffff', 79], ['es-rso', 'Real Sociedad', 'RSO', '#0067b1', '#ffffff', 78],
+  ['es-esp', 'Espanyol', 'ESP', '#007fc8', '#ffffff', 74], ['es-get', 'Getafe', 'GET', '#005999', '#ffffff', 73],
+  ['es-ray', 'Rayo Vallecano', 'RAY', '#ffffff', '#e53027', 73], ['es-val', 'Valencia', 'VAL', '#ffffff', '#ee3524', 75],
+  ['es-osa', 'Osasuna', 'OSA', '#d91a21', '#0a346f', 73], ['es-sev', 'Sevilla', 'SEV', '#ffffff', '#d4021d', 75],
+  ['es-ala', 'Alavés', 'ALA', '#0761af', '#ffffff', 72], ['es-elc', 'Elche', 'ELC', '#ffffff', '#05642c', 71],
+  ['es-lev', 'Levante', 'LEV', '#00478e', '#b4053f', 71], ['es-rac', 'Racing Santander', 'RAC', '#ffffff', '#00843d', 70],
+  ['es-dep', 'Deportivo', 'DEP', '#ffffff', '#0067b1', 71], ['es-mal', 'Málaga', 'MAL', '#0067b1', '#ffffff', 70],
+];
+const SEG0 = [
+  ['es-gir', 'Girona', 'GIR', '#ce1126', '#ffffff', 74], ['es-mll', 'Mallorca', 'MLL', '#e20613', '#111111', 73],
+  ['es-ovi', 'Real Oviedo', 'OVI', '#0055a5', '#ffffff', 70], ['es-alm', 'Almería', 'ALM', '#ee1119', '#ffffff', 70],
+  ['es-lpa', 'Las Palmas', 'LPA', '#ffe400', '#0055a5', 70], ['es-cas', 'Castellón', 'CAS', '#111111', '#ffffff', 67],
+  ['es-vll', 'Real Valladolid', 'VLL', '#5c2d91', '#ffffff', 69], ['es-spo', 'Sporting Gijón', 'SPO', '#e30613', '#ffffff', 68],
+  ['es-cad', 'Cádiz', 'CAD', '#ffe500', '#0047ab', 68], ['es-gra', 'Granada', 'GRA', '#e30613', '#ffffff', 68],
+  ['es-eib', 'Eibar', 'EIB', '#a50034', '#003da5', 67], ['es-alb', 'Albacete', 'ALB', '#ffffff', '#c8102e', 66],
+  ['es-bur', 'Burgos', 'BUR', '#ffffff', '#111111', 66], ['es-cor', 'Córdoba', 'CCF', '#00843d', '#ffffff', 66],
+  ['es-lga', 'Leganés', 'LGA', '#0055a5', '#ffffff', 68], ['es-and', 'Andorra', 'AND', '#003da5', '#ffe500', 66],
+  ['es-ceu', 'Ceuta', 'CEU', '#111111', '#ffffff', 64], ['es-zar', 'Zaragoza', 'ZAR', '#ffffff', '#0055a5', 67],
+  ['es-hue', 'Huesca', 'HUE', '#0055a5', '#c8102e', 65], ['es-mir', 'Mirandés', 'CDM', '#c8102e', '#111111', 64],
+];
+const LL_BREAK = [4, 9, 13, 20, 21, 31];   // Datas FIFA e pausa de fim de ano
+const LL_MIDW = [6, 16, 25, 35];           // rodadas no meio de semana
+const LL_WK = [[4, '16:00'], [5, '09:00'], [5, '11:15'], [5, '13:30'], [5, '16:00'], [6, '09:00'], [6, '11:15'], [6, '13:30'], [6, '16:00'], [7, '16:00']];
+const SEG_WK = [[4, '15:30'], [5, '09:00'], [5, '11:15'], [5, '13:30'], [5, '16:00'], [6, '07:00'], [6, '09:00'], [6, '11:15'], [6, '13:30'], [7, '15:30']];
+const LL_MID = [[2, '14:00'], [2, '14:00'], [2, '14:00'], [2, '14:30'], [2, '14:30'], [2, '15:00'], [2, '16:00'], [2, '16:00'], [2, '16:30'], [2, '16:30']];
+function llWeek0(y) { const d = new Date(y, 7, 9); while (d.getDay() !== 1) d.setDate(d.getDate() + 1); return d; }
+function llDate(y, w, off) { const d = llWeek0(y); d.setDate(d.getDate() + w * 7 + off); return ymd(d); }
+function llSlots() { const out = []; for (let w = 0; out.length < 38; w++) { if (LL_MIDW.includes(w)) out.push([w, 'mid']); if (out.length < 38 && !LL_BREAK.includes(w)) out.push([w, 'wk']); } return out; }
+const llLabel = y => `${y}/${String(y + 1).slice(2)}`;
+const curLL = () => (S.ll && S.ll.length) ? S.ll[S.ll.length - 1] : null;
+
+function addSpain(st) {
+  [...LL0, ...SEG0].forEach(([id, name, short, c1, c2, rating]) => { if (!st.teams[id]) st.teams[id] = { name, short, c1, c2, rating }; });
+  if (!st.ll) st.ll = [];
+  if (!st.segunda) st.segunda = SEG0.map(t => t[0]);
+}
+function leagueGen(year, c, teams, wk) {
+  const rr = roundRobin(shuffle(teams.slice()));
+  const all = rr.concat(rr.map(r => r.map(([h, a]) => [a, h])));
+  const slots = llSlots(), out = [];
+  all.forEach((pairs, i) => {
+    const [w, kind] = slots[i], sl = shuffle((kind === 'mid' ? LL_MID : wk).slice());
+    pairs.forEach(([h, a], j) => out.push({ id: `${year}-${c}-${i + 1}-${h}-${a}`, c, st: 'R', r: i + 1, leg: 0, h, a, d: llDate(year, w, sl[j][0]), t: sl[j][1], hg: null, ag: null, ph: null, pa: null }));
+  });
+  return out;
+}
+function newLL(year, teams, seg) {
+  return { ll: true, year, teams: teams.slice(), matches: leagueGen(year, 'LL', teams, LL_WK), closed: false, promoted: [], seg: { teams: seg.slice(), matches: leagueGen(year, 'SEG', seg, SEG_WK) } };
+}
+const llTable = l => standings(l.teams, l.matches);
+const segTable = l => standings(l.seg.teams, l.seg.matches);
+const llDone = l => !!l && l.matches.every(played);
+const segDone = l => !!l && l.seg.matches.every(played);
+// A Segunda acompanha o calendário: joga sozinha até a data do seu próximo jogo de La Liga.
+function syncSegunda(l) {
+  if (!l || l.closed) return false;
+  const next = l.matches.filter(m => !played(m)).sort(byDate)[0];
+  const cutoff = next ? next.d : '9999-12-31';
+  let changed = false;
+  for (const m of l.seg.matches) if (!played(m) && m.d < cutoff) { [m.hg, m.ag] = simScore(m.h, m.a); changed = true; }
+  return changed;
+}
+function nextLL() {
+  const l = curLL(); syncSegunda(l);
+  if (!llDone(l) || !segDone(l)) return;
+  const order = llTable(l).map(r => r.id), releg = order.slice(17);
+  l.promoted = segTable(l).slice(0, 3).map(r => r.id);
+  order.forEach((id, i) => { const t = S.teams[id]; t.rating = Math.round(t.rating * 0.7 + (90 - i * 1.0) * 0.3); });
+  releg.forEach(id => S.teams[id].rating -= 2);
+  S.segunda = l.seg.teams.filter(x => !l.promoted.includes(x)).concat(releg);
+  l.closed = true;
+  S.ll.push(newLL(l.year + 1, order.slice(0, 17).concat(l.promoted), S.segunda));
+  ui.llRound = null; save(); render(); window.scrollTo(0, 0);
+}
+const llZone = i => i === 0 ? 'z-champ' : i < 4 ? 'z-ucl' : i < 6 ? 'z-uel' : i === 6 ? 'z-uecl' : i >= 17 ? 'z-rel' : '';
+const llLegend = `<div class="legend"><span><i class="lg z-champ"></i>Campeão</span><span><i class="lg z-ucl"></i>Champions (1º–4º)</span><span><i class="lg z-uel"></i>Europa League (5º–6º)</span><span><i class="lg z-uecl"></i>Conference (7º)</span><span><i class="lg z-rel"></i>Rebaixados (18º–20º)</span></div>`;
+
+function renderLL() {
+  const l = curLL();
+  if (!l) {
+    const y = cur() ? cur().year : 2027;
+    return `<section class="card"><h2>🇪🇸 La Liga</h2>
+      <p class="muted">20 times em turno e returno, de agosto a maio, com os times da temporada 2026/27. Você lança os resultados. A Segunda División joga sozinha e os 3 primeiros sobem. Caem os 3 últimos.</p>
+      <label class="field">Temporada começa em <input type="number" id="llYear" value="${y}" inputmode="numeric"></label>
+      <button class="btn primary full" data-act="llstart">Começar La Liga</button></section>`;
+  }
+  const v = ui.llView;
+  const seg = [['tabela', 'Tabela'], ['rodadas', 'Rodadas'], ['segunda', 'Segunda']].map(([k, t]) => `<button class="seg-b${v === k ? ' on' : ''}" data-act="llview" data-v="${k}">${t}</button>`).join('');
+  let h = `<div class="ll-title">🇪🇸 La Liga ${llLabel(l.year)}</div><div class="seg">${seg}</div>`;
+  if (v === 'tabela') {
+    if (llDone(l)) h += renderLLEnd(l);
+    h += `<section class="card flush">${tableHTML(llTable(l), llZone)}</section>${llLegend}<p class="muted small pad">Desempate simplificado: pontos, vitórias, saldo de gols, gols pró. Horários de Brasília.</p>`;
+  } else if (v === 'rodadas') {
+    if (ui.llRound == null) { const p = l.matches.filter(m => !played(m)).sort(byDate)[0]; ui.llRound = p ? p.r : 38; }
+    const r = ui.llRound, rm = l.matches.filter(m => m.r === r).sort(byDate);
+    h += `<div class="roundnav"><button class="btn" data-act="llround" data-d="-1" ${r <= 1 ? 'disabled' : ''}>‹</button>
+      <div><b>${r}ª rodada</b><div class="muted small">${fmtShort(rm[0].d)} – ${fmtShort(rm[rm.length - 1].d)}</div></div>
+      <button class="btn" data-act="llround" data-d="1" ${r >= 38 ? 'disabled' : ''}>›</button></div>
+      ${rm.map(m => matchRow(m, { noTag: true })).join('')}
+      ${rm.some(m => !played(m)) ? '<button class="btn ghost full" data-act="llsimround">🎲 Sortear placares que faltam nesta rodada</button>' : ''}`;
+  } else {
+    const ms = l.seg.matches, last = ms.filter(played).sort(byDate).pop(), nxt = ms.filter(m => !played(m)).sort(byDate)[0];
+    h += `<p class="muted small pad">A Segunda División joga sozinha: os resultados aparecem conforme a La Liga avança. Os 3 primeiros sobem.</p>
+      <section class="card flush">${tableHTML(segTable(l), i => i < 3 ? 'z-up' : '')}</section>
+      <div class="legend"><span><i class="lg z-up"></i>Acesso à La Liga (1º–3º)</span></div>`;
+    if (last) h += `<h3 class="sec">Última rodada · ${last.r}ª</h3>` + ms.filter(m => m.r === last.r).sort(byDate).map(sbRow).join('');
+    if (nxt && (!last || nxt.r !== last.r)) h += `<h3 class="sec">Próxima rodada · ${nxt.r}ª</h3>` + ms.filter(m => m.r === nxt.r).sort(byDate).map(sbRow).join('');
+  }
+  return h;
+}
+function renderLLEnd(l) {
+  const o = llTable(l).map(r => r.id), up = segTable(l).slice(0, 3).map(r => r.id);
+  const list = ids => `<div class="chips">${ids.map(id => `<span class="chip">${badge(id)}${tname(id)}</span>`).join('')}</div>`;
+  return `<section class="card end"><div class="card-h"><span>🏁 Fim da La Liga ${llLabel(l.year)}</span></div>
+    <div class="champ">${badge(o[0], true)}<div><div class="muted small">Campeão espanhol</div><div class="cname">${tname(o[0])}</div></div></div>
+    <h4>Champions League <small>(1º ao 4º)</small></h4>${list(o.slice(0, 4))}
+    <h4>Europa League <small>(5º e 6º)</small></h4>${list(o.slice(4, 6))}
+    <h4>Conference League <small>(7º)</small></h4>${list(o.slice(6, 7))}
+    <h4>Rebaixados para a Segunda</h4>${list(o.slice(17))}
+    <h4>Sobem da Segunda <small>(1º ao 3º)</small></h4>${list(up)}
+    <button class="btn primary full" data-act="llnext">Iniciar La Liga ${llLabel(l.year + 1)} ▶</button></section>`;
+}
+function renderLLHist() {
+  const done = (S.ll || []).filter(llDone);
+  if (!done.length) return '';
+  let h = `<section class="card"><div class="card-h"><span>🇪🇸 La Liga</span></div>`;
+  done.slice().reverse().forEach(l => {
+    const t = llTable(l);
+    h += `<div class="hl mt"><span class="tag" style="--c:${COMP.LL.color}">${llLabel(l.year)}</span>${badge(t[0].id)}<b>${tname(t[0].id)}</b><span class="muted small">vice: ${tname(t[1].id)}</span></div>
+      <div class="muted small">⬇ ${t.slice(17).map(r => tname(r.id)).join(', ')}${l.closed ? ` · ⬆ ${l.promoted.map(tname).join(', ')}` : ''}</div>`;
+  });
+  return h + '</section>';
+}
+
 /* ---------- mata-mata ---------- */
 function tieMatches(s, c, st, r) { return s.matches.filter(m => m.c === c && m.st === st && m.r === r).sort((x, y) => x.leg - y.leg); }
 function tieInfo(s, c, st, r, override) {
@@ -418,7 +562,8 @@ function reconcile(s) {
 }
 const champ = (s, c) => s[c === 'LIB' ? 'lib' : 'cdb'] ? (tieInfo(s, c, 'F', 0)?.winner || null) : null;
 function laterPlayed(s, m) { const o = m.c === 'WC' ? WC_ORDER : STAGE_ORDER; return m.c !== 'BR' && s.matches.some(x => x.c === m.c && o[x.st] > o[m.st] && played(x)); }
-function isDecisive(m) { return m.c !== 'BR' && m.st !== 'G' && m.leg !== 1; }
+const isKO = m => ['LIB', 'CDB', 'WC'].includes(m.c) && m.st !== 'G' && m.st !== 'R';
+function isDecisive(m) { return isKO(m) && m.leg !== 1; }
 
 /* ---------- classificação ---------- */
 function standings(ids, matches, conmebol) {
@@ -465,7 +610,7 @@ function badge(id, big) {
 }
 const tname = id => id ? esc(T(id).name) : 'A definir';
 function stageLabel(m) {
-  if (m.c === 'BR') return `${m.r}ª rodada`;
+  if (m.c === 'BR' || m.c === 'LL') return `${m.r}ª rodada`;
   if (m.c === 'WC') return m.st === 'G' ? `Grupo ${GROUPS[m.g]} · ${m.r}ª rodada` : STAGE[m.st];
   if (m.st === 'G') return `Grupo · ${m.r}ª rodada`;
   const leg = m.leg === 0 ? 'jogo único' : m.leg === 1 ? 'ida' : 'volta';
@@ -512,7 +657,7 @@ function renderTop() {
   const s = cur();
   $('#top').innerHTML = `<div class="top-in"><div><div class="app-t">Campeonatos</div>${s ? `<div class="app-s">Temporada ${s.year}</div>` : ''}</div>
     ${s ? '<button class="icon-btn" data-act="settings" aria-label="Ajustes">⚙️</button>' : ''}</div>`;
-  $('#nav').innerHTML = s ? [['home', '🏠', 'Início'], ['jogos', '📅', 'Jogos'], ['br', '⚽', 'Brasileirão'], ['copas', '🏆', 'Copas'], ['wc', '🌍', 'Mundial'], ['hist', '📜', 'Histórico']]
+  $('#nav').innerHTML = s ? [['home', '🏠', 'Início'], ['jogos', '📅', 'Jogos'], ['br', '⚽', 'Brasileirão'], ['ll', '🇪🇸', 'La Liga'], ['copas', '🏆', 'Copas'], ['hist', '📜', 'Histórico']]
     .map(([k, i, l]) => `<button class="${ui.tab === k ? 'on' : ''}" data-act="tab" data-tab="${k}"><span>${i}</span>${l}</button>`).join('') : '';
 }
 
@@ -555,6 +700,7 @@ function renderHome() {
     <div class="st-row"><span class="tag" style="--c:${COMP.LIB.color}">LIB</span><span>Libertadores</span><b>${phaseText(s, 'LIB')}</b></div>
     <div class="st-row"><span class="tag" style="--c:${COMP.CDB.color}">CDB</span><span>Copa do Brasil</span><b>${phaseText(s, 'CDB')}</b></div>
     ${curWC() && !wcDone(curWC()) ? `<div class="st-row"><span class="tag" style="--c:${COMP.WC.color}">COPA</span><span>Copa do Mundo ${curWC().year}</span><b>${(() => { const nx = curWC().matches.filter(m => !played(m)).sort(byDate)[0]; return nx ? STAGE[nx.st] : ''; })()}</b></div>` : ''}
+    ${curLL() ? (() => { const l = curLL(), done = l.matches.filter(played).length; return `<div class="st-row"><span class="tag" style="--c:${COMP.LL.color}">ESP</span><span>La Liga ${llLabel(l.year)}</span><b>${llDone(l) ? `🏆 ${tname(llTable(l)[0].id)}` : `${Math.floor(done / 10)}/38 rodadas`}</b></div>`; })() : ''}
     ${s.sb ? `<div class="st-row"><span class="tag" style="--c:${COMP.SB.color}">B</span><span>Série B <small class="muted">(automática)</small></span><b>${sbDone(s) ? `🏆 ${tname(sbTable(s)[0].id)}` : `líder: ${tname(sbTable(s)[0].id)}`}</b></div>` : ''}
   </section>`;
   if (leagueDone(s)) h += renderEndSeason(s);
@@ -641,7 +787,8 @@ function renderSerieB(s) {
 
 function renderCopas() {
   const s = cur();
-  const seg = `<div class="seg"><button class="seg-b${ui.cupView === 'LIB' ? ' on' : ''}" data-act="cupview" data-v="LIB">Libertadores</button><button class="seg-b${ui.cupView === 'CDB' ? ' on' : ''}" data-act="cupview" data-v="CDB">Copa do Brasil</button></div>`;
+  const seg = `<div class="seg"><button class="seg-b${ui.cupView === 'LIB' ? ' on' : ''}" data-act="cupview" data-v="LIB">Libertadores</button><button class="seg-b${ui.cupView === 'CDB' ? ' on' : ''}" data-act="cupview" data-v="CDB">Copa do Brasil</button><button class="seg-b${ui.cupView === 'WC' ? ' on' : ''}" data-act="cupview" data-v="WC">Mundial</button></div>`;
+  if (ui.cupView === 'WC') return seg + renderWC();
   let h = seg;
   const w = champ(s, ui.cupView);
   if (w) h += `<section class="card champ-card">${badge(w, true)}<div><div class="muted small">Campeão ${COMP[ui.cupView].name} ${s.year}</div><div class="cname">${tname(w)}</div></div></section>`;
@@ -670,15 +817,16 @@ function renderHist() {
   const sums = S.seasons.map(seasonSummary);
   const wcH = renderWCHist();
   const count = {};
-  const add = (id, k) => { if (!id) return; count[id] = count[id] || { BR: 0, LIB: 0, CDB: 0 }; count[id][k]++; };
+  const add = (id, k) => { if (!id) return; count[id] = count[id] || { BR: 0, LIB: 0, CDB: 0, ESP: 0 }; count[id][k]++; };
   sums.forEach(x => { add(x.br, 'BR'); add(x.lib, 'LIB'); add(x.cdb, 'CDB'); });
-  const rank = Object.entries(count).map(([id, c]) => ({ id, ...c, tot: c.BR + c.LIB + c.CDB }))
+  (S.ll || []).filter(llDone).forEach(l => add(llTable(l)[0].id, 'ESP'));
+  const rank = Object.entries(count).map(([id, c]) => ({ id, ...c, tot: c.BR + c.LIB + c.CDB + c.ESP }))
     .sort((a, b) => b.tot - a.tot || b.BR - a.BR || b.LIB - a.LIB || T(a.id).name.localeCompare(T(b.id).name));
   let h = `<section class="card flush"><div class="card-h pad"><span>🏆 Ranking de títulos</span></div>`;
-  h += rank.length ? `<table class="tbl"><thead><tr><th>#</th><th class="l">Time</th><th>BR</th><th>LIB</th><th>CDB</th><th>Total</th></tr></thead><tbody>
-    ${rank.map((r, i) => `<tr><td class="pos">${i + 1}</td><td class="l team">${badge(r.id)}<span class="nm">${tname(r.id)}</span></td><td>${r.BR}</td><td>${r.LIB}</td><td>${r.CDB}</td><td class="pts">${r.tot}</td></tr>`).join('')}
+  h += rank.length ? `<table class="tbl"><thead><tr><th>#</th><th class="l">Time</th><th>BR</th><th>LIB</th><th>CDB</th><th>ESP</th><th>Total</th></tr></thead><tbody>
+    ${rank.map((r, i) => `<tr><td class="pos">${i + 1}</td><td class="l team">${badge(r.id)}<span class="nm">${tname(r.id)}</span></td><td>${r.BR}</td><td>${r.LIB}</td><td>${r.CDB}</td><td>${r.ESP}</td><td class="pts">${r.tot}</td></tr>`).join('')}
     </tbody></table>` : '<p class="muted pad">Nenhum título decidido ainda.</p>';
-  h += `</section>` + wcH;
+  h += `</section>` + wcH + renderLLHist();
   for (const x of sums.slice().reverse()) {
     const line = (lbl, color, id, extra) => `<div class="hl"><span class="tag" style="--c:${color}">${lbl}</span>${id ? `${badge(id)}<b>${tname(id)}</b>${extra || ''}` : '<span class="muted">em andamento</span>'}</div>`;
     h += `<section class="card"><div class="card-h"><span>Temporada ${x.year}</span>${x.done ? `<button class="link" data-act="season" data-year="${x.year}">tabela final</button>` : ''}</div>
@@ -711,6 +859,7 @@ function modalMatch(md) {
   const s = ctxOf(md.id), m = s && s.matches.find(x => x.id === md.id);
   if (!m) return '<p>Jogo não encontrado.</p>';
   const locked = s.closed || laterPlayed(s, m);
+  const closedMsg = s.ll ? 'Temporada da La Liga encerrada — resultado bloqueado.' : 'Temporada encerrada — resultado bloqueado.';
   let pensHTML = '';
   let aggTxt = '';
   if (isDecisive(m) && md.hg != null && md.ag != null) {
@@ -724,7 +873,7 @@ function modalMatch(md) {
       <div class="te">${badge(m.h, true)}<div class="nm">${tname(m.h)}</div><div class="muted small">${m.c === 'WC' ? '' : 'mandante'}</div></div>
       <div class="te">${badge(m.a, true)}<div class="nm">${tname(m.a)}</div><div class="muted small">${m.c === 'WC' ? '' : 'visitante'}</div></div>
     </div>
-    ${locked ? `<p class="warn">${s.closed ? 'Temporada encerrada — resultado bloqueado.' : 'Este resultado já definiu a fase seguinte, que tem jogos lançados. Apague os resultados da fase seguinte para poder mudar.'}</p>
+    ${locked ? `<p class="warn">${s.closed ? closedMsg : 'Este resultado já definiu a fase seguinte, que tem jogos lançados. Apague os resultados da fase seguinte para poder mudar.'}</p>
       <div class="final-score">${played(m) ? `${m.hg} × ${m.ag}` : '–'}</div>` :
       `<div class="score-edit">${stepper('hg', md.hg)}<span class="x">×</span>${stepper('ag', md.ag)}</div>${aggTxt}${pensHTML}
       <div class="actions"><button class="btn" data-act="dice">🎲 Sortear</button>${played(m) ? '<button class="btn ghost" data-act="clear">Apagar</button>' : ''}<button class="btn primary" data-act="save">Salvar</button></div>`}`;
@@ -744,7 +893,7 @@ function modalSettings() {
 /* ---------- render ---------- */
 function render() {
   const s = cur();
-  if (syncSerieB(s)) save();
+  if (syncSerieB(s) | syncSegunda(curLL())) save();
   renderTop();
   let h;
   if (!s) h = renderSetup();
@@ -752,7 +901,7 @@ function render() {
   else if (ui.tab === 'jogos') h = renderJogos();
   else if (ui.tab === 'br') h = renderBR();
   else if (ui.tab === 'copas') h = renderCopas();
-  else if (ui.tab === 'wc') h = renderWC();
+  else if (ui.tab === 'll') h = renderLL();
   else h = renderHist();
   $('#main').innerHTML = h;
   renderModal();
@@ -765,8 +914,8 @@ function render() {
 
 /* ---------- ações ---------- */
 // um jogo pode ser da temporada atual ou de uma Copa do Mundo
-function ctxOf(id) { const s = cur(); if (s && s.matches.some(m => m.id === id)) return s; return (S.wcs || []).find(w => w.matches.some(m => m.id === id)); }
-const recon = ctx => ctx.wc ? reconcileWC(ctx) : reconcile(ctx);
+function ctxOf(id) { const s = cur(); if (s && s.matches.some(m => m.id === id)) return s; return (S.wcs || []).find(w => w.matches.some(m => m.id === id)) || (S.ll || []).find(l => l.matches.some(m => m.id === id)); }
+const recon = ctx => ctx.ll ? null : ctx.wc ? reconcileWC(ctx) : reconcile(ctx);
 const isNeutral = m => m.c === 'WC' || (m.c === 'LIB' && m.st === 'F');
 function saveMatch() {
   const md = ui.modal, s = ctxOf(md.id), m = s.matches.find(x => x.id === md.id);
@@ -785,7 +934,7 @@ function saveMatch() {
 }
 function afterResult(s, m) {
   // se um jogo de ida mudou e a volta tinha pênaltis que não fazem mais sentido, limpa
-  if (m.c !== 'BR' && m.st !== 'G') {
+  if (isKO(m)) {
     const ti = tieInfo(s, m.c, m.st, m.r);
     if (ti && ti.done && ti.ga !== ti.gb) { ti.last.ph = null; ti.last.pa = null; }
     if (ti && ti.done && ti.ga === ti.gb && ti.last.ph == null) { /* ficou pendente de pênaltis */ }
@@ -807,7 +956,7 @@ function simFill(m) {
 function startCareer() {
   const y = parseInt(document.getElementById('setupYear').value, 10) || 2027;
   const order = ui.setupOrder.slice();
-  S = freshState(); addNations(S);
+  S = freshState(); addNations(S); addSpain(S);
   S.seasons.push(newSeason(y, order, order));
   ui.tab = 'home'; save(); render(); window.scrollTo(0, 0);
 }
@@ -831,7 +980,7 @@ function importData(txt) {
     const d = JSON.parse(txt);
     if (!d || !d.teams || !Array.isArray(d.seasons)) throw new Error('arquivo inválido');
     if (!confirm('Substituir os dados atuais pelo backup?')) return;
-    S = d; addNations(S); save(); ui.modal = null; ui.tab = 'home'; render();
+    S = d; addNations(S); addSpain(S); save(); ui.modal = null; ui.tab = 'home'; render();
   } catch (e) { alert('Não foi possível importar: ' + e.message); }
 }
 
@@ -859,9 +1008,14 @@ document.addEventListener('click', e => {
     case 'export': { const blob = new Blob([JSON.stringify(S)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `campeonatos-backup-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); a.remove(); break; }
     case 'copy': navigator.clipboard?.writeText(JSON.stringify(S)).then(() => alert('Backup copiado! Cole em um lugar seguro (Notas, por exemplo).'), () => alert('Não consegui copiar.')); break;
     case 'importtext': importData(document.getElementById('pasteBackup').value); break;
-    case 'reset': if (confirm('Apagar TODAS as temporadas e o histórico?') && confirm('Tem certeza? Não dá para desfazer.')) { localStorage.removeItem(KEY); S = freshState(); addNations(S); ui.modal = null; ui.setupOrder = TEAMS0.map(t => t[0]); render(); } break;
+    case 'reset': if (confirm('Apagar TODAS as temporadas e o histórico?') && confirm('Tem certeza? Não dá para desfazer.')) { localStorage.removeItem(KEY); S = freshState(); addNations(S); addSpain(S); ui.modal = null; ui.setupOrder = TEAMS0.map(t => t[0]); render(); } break;
     case 'up': case 'down': { const i = +el.dataset.i, j = act === 'up' ? i - 1 : i + 1; const o = ui.setupOrder; [o[i], o[j]] = [o[j], o[i]]; const y = document.getElementById('setupYear'); if (y) ui.setupYear = +y.value || ui.setupYear; render(); break; }
     case 'start': startCareer(); break;
+    case 'llstart': { const y = parseInt(document.getElementById('llYear').value, 10) || 2027; S.ll.push(newLL(y, LL0.map(t => t[0]), S.segunda)); ui.llView = 'rodadas'; ui.llRound = null; save(); render(); break; }
+    case 'llview': ui.llView = el.dataset.v; render(); break;
+    case 'llround': ui.llRound = Math.max(1, Math.min(38, ui.llRound + +el.dataset.d)); render(); break;
+    case 'llsimround': curLL().matches.filter(m => m.r === ui.llRound && !played(m)).forEach(simFill); save(); render(); break;
+    case 'llnext': if (confirm(`Encerrar ${llLabel(curLL().year)} e começar ${llLabel(curLL().year + 1)}?`)) nextLL(); break;
     case 'wcview': ui.wcView = el.dataset.v; render(); break;
     case 'wcpick': { const id = el.dataset.id, a = ui.wcSel; if (a.includes(id)) a.splice(a.indexOf(id), 1); else if (a.length < 48) a.push(id); else { alert('Já tem 48 seleções. Toque em uma para tirar.'); return; } render(); break; }
     case 'wc2026': ui.wcSel = WC2026.slice(); render(); break;
@@ -880,4 +1034,5 @@ document.addEventListener('change', e => {
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 addNations(S);
+addSpain(S);
 render();

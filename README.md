@@ -15,8 +15,15 @@ Simulador de **Brasileirão**, **Libertadores** e **Copa do Brasil** para iPhone
 - As copas de um ano usam os classificados do Brasileirão do **ano anterior**, como no calendário real. Na 1ª temporada, quem joga as copas é definido pela ordem inicial que você monta.
 - **Série B** (20 times, automática): joga sozinha, com resultados sorteados conforme o calendário avança. Você não precisa lançar nada. Os 4 primeiros sobem e os 4 rebaixados da Série A entram no lugar deles.
 
+## La Liga 🇪🇸
+- Aba **La Liga**: 20 times da temporada 2026/27, turno e returno, de agosto a maio (horário de Brasília). Você lança os resultados.
+- 1º campeão · 1º–4º Champions · 5º–6º Europa League · 7º Conference · 18º–20º rebaixados.
+- A **Segunda División** joga sozinha conforme a La Liga avança. Os 3 primeiros sobem (simplificado, sem playoff).
+- Tem temporada própria (ex.: 2027/28), independente do Brasileirão. Campeões vão para o Histórico.
+
 ## Copa do Mundo 🌍
-- Aba **Mundial**: crie uma Copa quando quiser. Ela já vem com as 48 seleções de 2026, e você pode trocar seleções.
+- Fica em **Copas → Mundial**.
+- Crie uma Copa quando quiser. Ela já vem com as 48 seleções de 2026, e você pode trocar seleções.
 - Formato de 2026: 12 grupos de 4, com sorteio por potes de força. Passam os 2 primeiros de cada grupo e os 8 melhores 3º. Depois vêm 16 avos, oitavas, quartas, semi, disputa de 3º e final.
 - O chaveamento dos 16 avos é simplificado: os melhores classificados enfrentam os piores, sem repetir confronto do mesmo grupo.
 - Mata-mata em jogo único. Se empatar, coloque o placar após a prorrogação e depois os pênaltis.

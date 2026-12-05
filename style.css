@@ -172,3 +172,8 @@ textarea { width: 100%; margin: 8px 0 0; background: var(--card2); color: var(--
 .pending-ko { opacity: .55; cursor: default; }
 b.ok { color: var(--acc); } b.bad { color: var(--red); }
 #nav button { font-size: 10px; }
+
+.z-ucl .pos { border-left-color: #60a5fa !important; } .lg.z-ucl { background: #60a5fa; }
+.z-uel .pos { border-left-color: #f97316 !important; } .lg.z-uel { background: #f97316; }
+.z-uecl .pos { border-left-color: #22d3ee !important; } .lg.z-uecl { background: #22d3ee; }
+.ll-title { font-weight: 800; font-size: 17px; margin: 2px 4px 10px; }
